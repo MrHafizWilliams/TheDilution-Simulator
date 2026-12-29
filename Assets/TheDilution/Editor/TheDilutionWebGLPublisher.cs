@@ -8,12 +8,23 @@ namespace TheDilution.Editor
 {
     /// <summary>
     /// Dedicated Unity 6.6 WebGL build & publish pipeline for the
-    /// "Dashboard to Control" FastAPI web dashboard at static/unity-twin/.
+    /// MyCobot-Web-Dashboard--TheDilution-Project FastAPI web dashboard at static/unity-twin/.
     /// </summary>
     public static class TheDilutionWebGLPublisher
     {
-        public const string DefaultDashboardOutputDir =
-            @"C:\Users\Zulhafiz\Desktop\Dashboard to Control\static\unity-twin";
+        public static string DefaultDashboardOutputDir
+        {
+            get
+            {
+                string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+                string candidate = Path.Combine(desktop, "MyCobot Web Dashboard", "MyCobot-Web-Dashboard--TheDilution-Project", "static", "unity-twin");
+                if (Directory.Exists(Path.GetDirectoryName(candidate)))
+                {
+                    return candidate;
+                }
+                return @"c:\Users\Zulhafiz\Desktop\MyCobot Web Dashboard\MyCobot-Web-Dashboard--TheDilution-Project\static\unity-twin";
+            }
+        }
 
         [MenuItem("TheDilution/Build & Publish WebGL to Dashboard", false, 20)]
         public static void BuildAndPublishMenu()
@@ -31,45 +42,36 @@ namespace TheDilution.Editor
             }
         }
 
-        /// <summary>
-        /// Headless Unity batchmode entry point:
-        /// -executeMethod TheDilution.Editor.TheDilutionWebGLPublisher.BuildAndPublishBatch
-        /// </summary>
         public static void BuildAndPublishBatch()
         {
             bool ok = BuildAndPublish(DefaultDashboardOutputDir, interactiveDialog: false);
-            if (!ok)
-            {
-                EditorApplication.Exit(1);
-            }
+            if (!ok) EditorApplication.Exit(1);
         }
 
         public static bool BuildAndPublish(string outputDir, bool interactiveDialog)
         {
-            // Always ensure scene exists and is freshly constructed
-            if (!File.Exists(TheDilutionSceneBuilder.ScenePath))
-            {
-                Debug.Log("[TheDilution] Building cleanroom Digital Twin scene...");
-                TheDilutionSceneBuilder.BuildScene(interactiveDialog: false);
-            }
+            // Always rebuild the 4-Station Digital Twin scene fresh before WebGL export
+            Debug.Log("[TheDilution] Building fresh 4-Station Sterile Compounding Digital Twin scene...");
+            TheDilutionSceneBuilder.BuildScene(interactiveDialog: false);
 
-            // Ensure active build target is WebGL
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.WebGL)
             {
                 EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.WebGL, BuildTarget.WebGL);
             }
 
-            // Optimized Unity 6.6 WebGL settings for FastAPI dashboard (fast Gzip load + JS fallback)
             PlayerSettings.productName = "TheDilutionTwin";
             PlayerSettings.companyName = "USM_CortexMaker";
+            PlayerSettings.stripEngineCode = true;
+            PlayerSettings.runInBackground = true;
             PlayerSettings.WebGL.compressionFormat = WebGLCompressionFormat.Gzip;
             PlayerSettings.WebGL.decompressionFallback = true;
             PlayerSettings.WebGL.dataCaching = true;
             PlayerSettings.WebGL.exceptionSupport = WebGLExceptionSupport.ExplicitlyThrownExceptionsOnly;
             PlayerSettings.WebGL.nameFilesAsHashes = false;
-            PlayerSettings.runInBackground = true;
+            PlayerSettings.WebGL.initialMemorySize = 32;
+            PlayerSettings.WebGL.memoryGrowthMode = WebGLMemoryGrowthMode.Geometric;
+            PlayerSettings.WebGL.maximumMemorySize = 2048;
 
-            // Clean stale Build subfolder so no old artifacts remain
             if (!Directory.Exists(outputDir))
             {
                 Directory.CreateDirectory(outputDir);
@@ -100,8 +102,7 @@ namespace TheDilution.Editor
                 {
                     EditorUtility.DisplayDialog(
                         "Published to Dashboard!",
-                        $"Unity 6.6 WebGL Digital Twin built and published to:\n{outputDir}\n\n" +
-                        "Open or refresh http://localhost:8000 to view your live Unity 3D Digital Twin!",
+                        $"Unity 6.6 WebGL 4-Station Digital Twin published to:\n{outputDir}",
                         "OK"
                     );
                 }
@@ -122,8 +123,7 @@ namespace TheDilution.Editor
         private static void WriteDashboardManifest(string outputDir)
         {
             string buildSubDir = Path.Combine(outputDir, "Build");
-            if (!Directory.Exists(buildSubDir))
-                return;
+            if (!Directory.Exists(buildSubDir)) return;
 
             string loader = FindFirstRelative(buildSubDir, "*.loader.js");
             string data = FindFirstRelative(buildSubDir, "*.data*");
@@ -139,7 +139,7 @@ namespace TheDilution.Editor
                           $"  \"codeUrl\": \"/unity-twin/Build/{code}\",\n" +
                           "  \"productName\": \"TheDilutionTwin\",\n" +
                           "  \"companyName\": \"USM_CortexMaker\",\n" +
-                          "  \"productVersion\": \"1.0.0\"\n" +
+                          "  \"productVersion\": \"2.1.0\"\n" +
                           "}\n";
 
             File.WriteAllText(Path.Combine(outputDir, "twin-manifest.json"), json);
@@ -148,8 +148,7 @@ namespace TheDilution.Editor
         private static string FindFirstRelative(string dir, string pattern)
         {
             string[] files = Directory.GetFiles(dir, pattern);
-            if (files.Length == 0) return string.Empty;
-            return Path.GetFileName(files[0]);
+            return files.Length == 0 ? string.Empty : Path.GetFileName(files[0]);
         }
     }
 }
